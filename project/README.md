@@ -140,8 +140,8 @@ python translate.py
 
 ---
 
-## 7. Known Limitations & Future Ideas
+## 7. Known Limitations
 
 * **Domain & Vocabulary Scope:** Because the model was trained on 8,000 subword tokens from TED Talks, niche everyday words outside that domain (such as specific foods) or ambiguous words (like *yard* $\rightarrow$ *jardin*) can occasionally map to more frequent TED vocabulary. Scaling `VOCAB_SIZE` to `16000`–`32000` would help capture rarer terms.
 * **Best Input Length:** The model performs sharpest on single, properly punctuated sentences under ~60 words—matching its `MAX_LEN = 64` training window.
-* **Next Steps:** Adding a corpus **BLEU** score (`sacrebleu`) for standardized benchmarking, or experimenting with a multi-head **Transformer** backbone for longer multi-clause passages.
+
