@@ -2,23 +2,22 @@
 
 This project is an end-to-end Neural Machine Translation (NMT) system built from scratch in TensorFlow/Keras. It translates conversational English into French using a Bidirectional LSTM **Encoder–Decoder** architecture paired with **Bahdanau Attention**, trained on real-world TED Talk transcripts from the **IWSLT 2017** dataset.
 
----
-
 ## 1. How the Model Works
 
 Rather than compressing an entire English sentence into a single fixed-size vector, the model reads the sentence in both directions and dynamically focuses on the most relevant words as it generates each French token.
 
 ### Architecture Breakdown (`model.py`)
+
 * **Bidirectional Encoder:**
   * Converts English subword tokens into 256-dimensional embeddings (`vocab_size=8000`) with `Dropout(0.3)`.
   * Passes the sequence through a **Bidirectional LSTM** (`256` units forward + `256` units backward = `512` total hidden units) so every word representation captures both past and future context.
+
 * **Bahdanau (Additive) Attention:**
   * At every decoding step, compares the decoder's current hidden state ($h_{t-1}$) against all masked encoder outputs ($H$) to compute soft alignment weights, building a fresh context vector tailored to the next word being translated.
+
 * **Autoregressive Decoder:**
   * Embeds the previous French token (`256` dims, `Dropout(0.3)`), concatenates it with the attention context vector, and updates an `LSTMCell(512)`.
   * Projects the output through `Dropout(0.3)` and a final `Dense(8000)` layer to predict the next French token.
-
----
 
 ## 2. Dataset & Tokenization (`data.py`)
 
@@ -26,12 +25,11 @@ Rather than compressing an entire English sentence into a single fixed-size vect
   * **Training:** 232,825 sentence pairs
   * **Validation:** 890 sentence pairs
   * **Test:** 8,597 sentence pairs
+
 * **Subword Tokenization:**
   * Trained separate English and French **Byte-Pair Encoding (BPE)** tokenizers (`vocab_size=8000`, `min_frequency=2`) with `Whitespace()` pre-tokenization.
-  * Used `continuing_subword_prefix="##"` together with a `WordPiece(prefix="##")` decoder so subwords stitch back together into clean, natural words without stray spaces inside them.
+  * Configured `continuing_subword_prefix="##"` together with a `WordPiece(prefix="##")` decoder so subwords stitch back together into clean, natural words without stray spaces inside them.
   * Framed target sequences with `[BOS]` and `[EOS]` tokens, padded/truncated to `MAX_LEN = 64`.
-
----
 
 ## 3. Training Setup (`config.py`, `train.py`)
 
@@ -50,33 +48,26 @@ Rather than compressing an entire English sentence into a single fixed-size vect
 * **Checkpointing:** Saved `encoder_best.weights.h5` and `decoder_best.weights.h5` whenever validation loss hit a new low, halving the learning rate whenever validation stalled.
 * **Hardware:** Trained locally on an NVIDIA GeForce RTX 3050 Ti Laptop GPU.
 
----
-
 ## 4. Decoding & Text Cleanup (`test.py`, `translate.py`)
 
 * **Length-Normalized Beam Search:**
-  * Instead of picking the single highest-probability word at each step (which often causes repetition loops), the decoder tracks the top `beam_width = 4` hypotheses scored with Wu et al. length normalization ($\alpha = 0.6$):
+  * Instead of picking the single highest-probability word at each step (which can cause repetition loops), the decoder tracks the top `beam_width = 4` hypotheses scored with Wu et al. length normalization ($\alpha = 0.6$):
     $$\text{score}(Y) = \frac{\log P(Y \mid X)}{\left(\frac{5 + \lvert Y \rvert}{6}\right)^{0.6}}$$
   * Blocks `[PAD]` and `[BOS]` tokens during generation and caps sequences at `max_length = 80`.
+
 * **French Typography Cleanup (`clean_french`):**
   * Fixes spacing around French apostrophes and contractions (`l ' idée` $\rightarrow$ `l'idée`), hyphenated compounds (`peut - être` $\rightarrow$ `peut-être`), and punctuation marks.
 
----
+## 5. Evaluation & Results
 
-## 5. What Changed Between v1 and v2 & Final Results
+Evaluated across all **8,597 unseen test sentences** using the best checkpoint (Epoch 30):
 
-The first prototype (v1) suffered from chopped subwords (e.g., `s pag h et ti`) and greedy repetition loops. Upgrading to v2 resolved both issues and improved every evaluation metric:
-
-| Metric / Feature | Prototype (v1) | Final Model (v2) | Impact |
-| :--- | :--- | :--- | :--- |
-| **Encoder** | Unidirectional LSTM (512) | Bidirectional LSTM (`256 × 2`) | Full left-and-right sentence context |
-| **Subword Decoding** | Plain BPE | BPE + `##` `WordPiece` decoder | Clean, intact French words |
-| **Decoding Strategy** | Greedy (`argmax`) | Beam Search (`width=4, alpha=0.6`) | Eliminated repetitive phrase loops |
-| **Best Epoch** | Epoch 23 | **Epoch 30** | Smooth, steady convergence |
-| **Validation Accuracy** | ~58.10% | **~59.55%** | +1.45% improvement |
-| **Test Loss** | 1.706 | **1.642** | -0.064 lower error |
-| **Test Token Accuracy** | 65.24% | **66.47%** | +1.23% higher accuracy |
-| **Test Perplexity** | 5.5 | **5.2** | Tighter next-word confidence |
+| Metric | Score |
+| :--- | :---: |
+| **Best Validation Accuracy** | ~59.55% |
+| **Test Loss** | **1.642** |
+| **Test Token Accuracy** | **66.47%** |
+| **Test Perplexity** | **5.2** |
 
 ### Example Translations from the Test Set
 
@@ -95,8 +86,6 @@ The first prototype (v1) suffered from chopped subwords (e.g., `s pag h et ti`) 
 * **English:** *And so, I thought this was an interesting idea, and I incorporated it into a design workshop.*
   * **Reference:** *J'ai trouvé que c'était une idée intéressante, alors je l'ai insérée dans un atelier de conception.*
   * **Model:** *J'ai donc pensé que c'était une idée intéressante, et je l'ai intégrée dans un atelier de design.*
-
----
 
 ## 6. Project Layout & How to Run
 
@@ -138,9 +127,7 @@ python test.py
 python translate.py
 ```
 
----
-
-## 7. Known Limitations
+## 7. Known Limitations 
 
 * **Domain & Vocabulary Scope:** Because the model was trained on 8,000 subword tokens from TED Talks, niche everyday words outside that domain (such as specific foods) or ambiguous words (like *yard* $\rightarrow$ *jardin*) can occasionally map to more frequent TED vocabulary. Scaling `VOCAB_SIZE` to `16000`–`32000` would help capture rarer terms.
 * **Best Input Length:** The model performs sharpest on single, properly punctuated sentences under ~60 words—matching its `MAX_LEN = 64` training window.
